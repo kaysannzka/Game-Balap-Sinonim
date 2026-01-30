@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Balap Sinonim SMP - Multiplayer</title>
+    <style>
+        :root {
+            --p1-color: #e74c3c;
+            --p1-bg: #fadbd8;
+            --p2-color: #3498db;
+            --p2-bg: #d6eaf8;
+            --track-color: #34495e;
+            --accent: #f1c40f;
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { margin: 0; padding: 0; height: 100vh; overflow: hidden; background-color: #ecf0f1; display: flex; flex-direction: column; }
+
+        /* --- SCREEN: SETUP --- */
+        #setup-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #2c3e50, #4ca1af);
+            display: flex; justify-content: center; align-items: center; z-index: 100;
+        }
+        .login-box {
+            background: white; padding: 2rem; border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3); width: 90%; max-width: 500px;
+            text-align: center;
+        }
+        .login-box h2 { color: #2c3e50; margin-bottom: 20px; }
+        .input-group { margin-bottom: 15px; text-align: left; }
+        .input-group label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 0.9rem; }
+        .input-group input {
+            width: 100%; padding: 10px; border: 2px solid #bdc3c7; border-radius: 5px;
+            font-size: 1rem;
+        }
+        .split-input { display: flex; gap: 10px; }
+        .split-input > div { flex: 1; }
+        button#start-btn {
+            width: 100%; padding: 12px; background-color: #27ae60; color: white;
+            border: none; border-radius: 5px; font-size: 1.1rem; cursor: pointer;
+            transition: 0.3s; opacity: 0.5; pointer-events: none;
+        }
+        button#start-btn.active { opacity: 1; pointer-events: auto; }
+        button#start-btn:hover { background-color: #2ecc71; }
+
+        /* --- GAME AREA --- */
+        #game-screen { display: none; height: 100%; flex-direction: column; }
+        
+        /* TRACK AREA (TOP) */
+        .race-track-container {
+            height: 25vh; background-color: var(--track-color);
+            position: relative; border-bottom: 5px solid #2c3e50;
+            display: flex; flex-direction: column; justify-content: space-evenly;
+        }
+        .finish-line {
+            position: absolute; right: 5%; top: 0; bottom: 0;
+            width: 10px; background-image: repeating-linear-gradient(0deg, #fff, #fff 10px, #000 10px, #000 20px);
+            z-index: 1;
+        }
+        .track {
+            position: relative; height: 40px; margin: 0 20px;
+            border-bottom: 2px dashed rgba(255,255,255,0.3);
+        }
+        .car {
+            position: absolute; left: 0; bottom: 5px; font-size: 2.5rem;
+            transition: left 0.5s ease-out; /* Smooth movement */
+            z-index: 2; transform: scaleX(-1); /* Face right */
+        }
+        .p1-stats, .p2-stats {
+            position: absolute; color: white; font-size: 0.8rem; top: -15px; left: 0;
+            white-space: nowrap;
+        }
+
+        /* PLAY AREA (SPLIT) */
+        .play-area {
+            flex: 1; display: flex; overflow: hidden;
+        }
+        .player-zone {
+            flex: 1; padding: 10px; display: flex; flex-direction: column;
+            border-right: 2px solid #bdc3c7; position: relative;
+        }
+        .player-zone:last-child { border-right: none; }
+        
+        #p1-zone { background-color: var(--p1-bg); }
+        #p2-zone { background-color: var(--p2-bg); }
+
+        .player-header {
+            text-align: center; font-weight: bold; padding: 5px;
+            background: rgba(255,255,255,0.6); border-radius: 5px;
+            margin-bottom: 10px; display: flex; justify-content: space-between;
+        }
+
+        /* QUESTION BOX */
+        .question-box {
+            background: white; padding: 15px; border-radius: 10px;
+            text-align: center; margin-bottom: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .label { font-size: 0.8rem; color: #7f8c8d; text-transform: uppercase; }
+        .word { font-size: 1.5rem; font-weight: bold; color: #2c3e50; margin: 5px 0; }
+        
+        /* ANSWER SLOTS */
+        .answer-slots {
+            display: flex; justify-content: center; gap: 5px; margin: 10px 0; min-height: 40px; flex-wrap: wrap;
+        }
+        .slot {
+            width: 30px; height: 35px; border-bottom: 3px solid #7f8c8d;
+            font-size: 1.2rem; text-align: center; line-height: 35px; font-weight: bold;
+            text-transform: uppercase;
+        }
+        .slot.filled { border-bottom-color: #2c3e50; }
+
+        /* STATUS & FEEDBACK */
+        .status-msg { height: 20px; text-align: center; font-size: 0.9rem; font-weight: bold; margin-bottom: 5px; }
+        .heart-container { text-align: center; color: #e74c3c; margin-bottom: 5px; }
+
+        /* KEYBOARD */
+        .keyboard {
+            display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+            margin-top: auto; /* Push to bottom */
+        }
+        .key {
+            background: white; border: 1px solid #bdc3c7; border-radius: 4px;
+            padding: 10px 0; text-align: center; font-weight: bold; cursor: pointer;
+            user-select: none; transition: 0.1s; box-shadow: 0 2px 0 #95a5a6;
+        }
+        .key:active { transform: translateY(2px); box-shadow: none; }
+        .key.disabled { opacity: 0.5; pointer-events: none; background: #ecf0f1; }
+        .key.correct { background: #2ecc71; color: white; border-color: #27ae60; box-shadow: 0 2px 0 #219150; }
+        .key.wrong { background: #e74c3c; color: white; border-color: #c0392b; box-shadow: 0 2px 0 #96281b; }
+
+        /* MODAL */
+        #modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); z-index: 200;
+            justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: white; padding: 30px; border-radius: 10px; text-align: center; width: 80%; max-width: 400px;
+        }
+        .winner-announce { font-size: 2rem; font-weight: bold; color: #f1c40f; margin-bottom: 10px; }
+
+        /* Animations */
+        @keyframes shake {
+            0% { transform: translateX(0); } 25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); } 75% { transform: translateX(-5px); } 100% { transform: translateX(0); }
+        }
+        .shake { animation: shake 0.3s; }
+        .flash-green { animation: flashG 0.5s; }
+        @keyframes flashG { 0% { background-color: rgba(46, 204, 113, 0.5); } 100% { background-color: transparent; } }
+        .flash-red { animation: flashR 0.5s; }
+        @keyframes flashR { 0% { background-color: rgba(231, 76, 60, 0.5); } 100% { background-color: transparent; } }
+
+    </style>
+</head>
+<body>
+
+    <!-- SETUP SCREEN -->
+    <div id="setup-screen">
+        <div class="login-box">
+            <h2>🏆 Balap Sinonim SMP</h2>
+            <div class="input-group">
+                <label>Nama Sekolah</label>
+                <input type="text" id="school-name" placeholder="Contoh: SMPN 1 Jakarta" oninput="checkForm()">
+            </div>
+            <div class="split-input">
+                <div class="input-group">
+                    <label>Pemain 1 (Kiri)</label>
+                    <input type="text" id="p1-name" placeholder="Nama Pemain 1" oninput="checkForm()">
+                </div>
+                <div class="input-group">
+                    <label>Pemain 2 (Kanan)</label>
+                    <input type="text" id="p2-name" placeholder="Nama Pemain 2" oninput="checkForm()">
+                </div>
+            </div>
+            <button id="start-btn" onclick="startGame()">MULAI BALAPAN 🏁</button>
+            <p style="font-size: 0.8rem; color: #7f8c8d; margin-top:10px;">Data akan dikirim ke Server Sekolah</p>
+        </div>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game-screen">
+        <!-- TOP TRACK -->
+        <div class="race-track-container">
+            <div class="finish-line"></div>
+            
+            <!-- Track P1 -->
+            <div class="track">
+                <div class="p1-stats" id="p1-stats-disp">P1: 0%</div>
+                <div class="car" id="p1-car">🏎️</div>
+            </div>
+            
+            <!-- Track P2 -->
+            <div class="track" style="margin-top: 20px;">
+                <div class="p2-stats" id="p2-stats-disp">P2: 0%</div>
+                <div class="car" id="p2-car" style="filter: hue-rotate(200deg);">🏎️</div>
+            </div>
+        </div>
+
+        <!-- PLAY AREA -->
+        <div class="play-area">
+            
+            <!-- PLAYER 1 ZONE -->
+            <div class="player-zone" id="p1-zone">
+                <div class="player-header">
+                    <span id="p1-disp-name">Player 1</span>
+                    <span id="p1-timer">00:00</span>
+                </div>
+                <div class="heart-container" id="p1-hearts">❤️❤️❤️</div>
+                <div class="question-box">
+                    <div class="label">Sinonim dari kata:</div>
+                    <div class="word" id="p1-question">...</div>
+                </div>
+                <div class="status-msg" id="p1-msg"></div>
+                <div class="answer-slots" id="p1-slots"></div>
+                <div class="keyboard" id="p1-keyboard"></div>
+            </div>
+
+            <!-- PLAYER 2 ZONE -->
+            <div class="player-zone" id="p2-zone">
+                <div class="player-header">
+                    <span id="p2-disp-name">Player 2</span>
+                    <span id="p2-timer">00:00</span>
+                </div>
+                <div class="heart-container" id="p2-hearts">❤️❤️❤️</div>
+                <div class="question-box">
+                    <div class="label">Sinonim dari kata:</div>
+                    <div class="word" id="p2-question">...</div>
+                </div>
+                <div class="status-msg" id="p2-msg"></div>
+                <div class="answer-slots" id="p2-slots"></div>
+                <div class="keyboard" id="p2-keyboard"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL -->
+    <div id="modal">
+        <div class="modal-content">
+            <div class="winner-announce" id="winner-text">PEMENANG!</div>
+            <p id="game-summary">Ringkasan permainan...</p>
+            <button id="start-btn" style="background:#3498db; pointer-events:auto; opacity:1;" onclick="location.reload()">Main Lagi</button>
+        </div>
+    </div>
+
+<script>
+    // --- KONFIGURASI GOOGLE APPS SCRIPT ---
+    // Ganti URL di bawah ini dengan URL Web App dari Google Apps Script Anda
+    const GOOGLE_SCRIPT_URL = 'GANTI_DENGAN_URL_APPS_SCRIPT_ANDA';
+
+    // --- GAME DATA (50 Kata Sinonim SMP) ---
+    const database = [
+        {q: "Akurat", a: "TEPAT"}, {q: "Almanak", a: "PENANGGALAN"}, {q: "Ambigu", a: "BEMAKNAGANDA"}, {q: "Andal", a: "TANGGUH"},
+        {q: "Angkuh", a: "SOMBONG"}, {q: "Bahtera", a: "PERAHU"}, {q: "Baka", a: "ABADI"}, {q: "Bakhil", a: "PELIT"},
+        {q: "Baku", a: "STANDAR"}, {q: "Biadab", a: "KEJAM"}, {q: "Bisa", a: "RACUN"}, {q: "Boga", a: "MAKANAN"},
+        {q: "Bonafide", a: "TERPERCAYA"}, {q: "Citra", a: "GAMBARAN"}, {q: "Dampak", a: "AKIBAT"}, {q: "Darma", a: "PENGABDIAN"},
+        {q: "Daur", a: "SIKLUS"}, {q: "Dedikasi", a: "PENGORBANAN"}, {q: "Defisit", a: "KEKURANGAN"}, {q: "Delusi", a: "KHAYALAN"},
+        {q: "Dispensasi", a: "PELONGGARAN"}, {q: "Egois", a: "INDIVIDUALIS"}, {q: "Eksklusif", a: "KHUSUS"}, {q: "Ekspansi", a: "PERLUASAN"},
+        {q: "Eksploitasi", a: "PENDAYAGUNAAN"}, {q: "Estetika", a: "KEINDAHAN"}, {q: "Evokasi", a: "PENGGUGAH"}, {q: "Fauna", a: "HEWAN"},
+        {q: "Fenomena", a: "KENYATAAN"}, {q: "Fiksi", a: "REKAAN"}, {q: "Fiskal", a: "PERPAJAKAN"}, {q: "Friksi", a: "PERPECAHAN"},
+        {q: "Galat", a: "KELIRU"}, {q: "Generik", a: "UMUM"}, {q: "Harmonis", a: "SELARAS"}, {q: "Hayati", a: "HIDUP"},
+        {q: "Hedonisme", a: "HURAHURA"}, {q: "Hegemoni", a: "PENGARUH"}, {q: "Hipotesis", a: "DUGAAN"}, {q: "Identitas", a: "JATIDIRI"},
+        {q: "Imbas", a: "EFEK"}, {q: "Implikasi", a: "KETERLIBATAN"}, {q: "Impulsif", a: "SPONTAN"}, {q: "Indikasi", a: "PETUNJUK"},
+        {q: "Inovasi", a: "PEMBARUAN"}, {q: "Insentif", a: "BONUS"}, {q: "Insinuasi", a: "SINDIRAN"}, {q: "Insomnia", a: "SUSAHTIDUR"},
+        {q: "Inspeksi", a: "PEMERIKSAAN"}, {q: "Insting", a: "NALURI"}
+    ];
+
+    // --- GAME STATE ---
+    const TOTAL_TIME_SEC = 600; // 10 minutes
+    const DISTANCE_TOTAL = 100; // 100%
+    const SPEED_BASE_PER_SEC = DISTANCE_TOTAL / TOTAL_TIME_SEC; // ~0.166% per sec
+    const BOOST_SEC = 10;
+    const PENALTY_SEC = 5;
+
+    let gameState = {
+        active: false,
+        startTime: null,
+        p1: { name: "", progress: 0, currentWord: {}, guessed: [], mistakes: 0, finished: false, timeFinished: null },
+        p2: { name: "", progress: 0, currentWord: {}, guessed: [], mistakes: 0, finished: false, timeFinished: null },
+        school: ""
+    };
+
+    let gameInterval;
+
+    // --- SETUP FUNCTIONS ---
+    function checkForm() {
+        const s = document.getElementById('school-name').value;
+        const p1 = document.getElementById('p1-name').value;
+        const p2 = document.getElementById('p2-name').value;
+        const btn = document.getElementById('start-btn');
+        if(s && p1 && p2) btn.classList.add('active');
+        else btn.classList.remove('active');
+    }
+
+    function startGame() {
+        if(!document.getElementById('start-btn').classList.contains('active')) return;
+
+        gameState.school = document.getElementById('school-name').value;
+        gameState.p1.name = document.getElementById('p1-name').value;
+        gameState.p2.name = document.getElementById('p2-name').value;
+
+        // UI Switch
+        document.getElementById('setup-screen').style.display = 'none';
+        document.getElementById('game-screen').style.display = 'flex';
+        
+        document.getElementById('p1-disp-name').innerText = gameState.p1.name;
+        document.getElementById('p2-disp-name').innerText = gameState.p2.name;
+
+        // Init Game
+        initKeyboard('p1');
+        initKeyboard('p2');
+        nextWord('p1');
+        nextWord('p2');
+
+        gameState.active = true;
+        gameState.startTime = Date.now();
+        gameInterval = setInterval(gameLoop, 100);
+    }
+
+    // --- GAME LOGIC ---
+    function gameLoop() {
+        if (!gameState.active) return;
+
+        // Constant Movement
+        moveCar('p1', SPEED_BASE_PER_SEC / 10); // divide by 10 because loop is 100ms
+        moveCar('p2', SPEED_BASE_PER_SEC / 10);
+
+        // Update Timer Display
+        const elapsed = Math.floor((Date.now() - gameState.startTime) / 1000);
+        const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+        const secs = String(elapsed % 60).padStart(2, '0');
+        const timeStr = `${mins}:${secs}`;
+        
+        if(!gameState.p1.finished) document.getElementById('p1-timer').innerText = timeStr;
+        if(!gameState.p2.finished) document.getElementById('p2-timer').innerText = timeStr;
+
+        // Check Win
+        checkFinish();
+    }
+
+    function moveCar(player, amount) {
+        if (gameState[player].finished) return;
+
+        gameState[player].progress += amount;
+        
+        // Boundaries
+        if (gameState[player].progress < 0) gameState[player].progress = 0;
+        if (gameState[player].progress >= 100) {
+            gameState[player].progress = 100;
+            gameState[player].finished = true;
+            gameState[player].timeFinished = document.getElementById(player+'-timer').innerText;
+        }
+
+        // Render
+        const car = document.getElementById(`${player}-car`);
+        const stats = document.getElementById(`${player}-stats-disp`);
+        // Max left is around 90% to account for car width
+        car.style.left = `calc(${gameState[player].progress * 0.9}%)`; 
+        stats.innerText = `${gameState[player].name}: ${Math.floor(gameState[player].progress)}%`;
+    }
+
+    function getRandomWord() {
+        return database[Math.floor(Math.random() * database.length)];
+    }
+
+    function nextWord(player) {
+        let newWord = getRandomWord();
+        // Simple avoid repeat logic could go here, but random is usually fine for 50 words
+        gameState[player].currentWord = newWord;
+        gameState[player].guessed = [];
+        gameState[player].mistakes = 0;
+        
+        renderWordUI(player);
+        updateHearts(player);
+        resetKeyboard(player);
+        document.getElementById(`${player}-msg`).innerText = "";
+    }
+
+    // --- UI RENDERING ---
+    function renderWordUI(player) {
+        document.getElementById(`${player}-question`).innerText = gameState[player].currentWord.q;
+        
+        const answer = gameState[player].currentWord.a;
+        const container = document.getElementById(`${player}-slots`);
+        container.innerHTML = '';
+
+        for (let i = 0; i < answer.length; i++) {
+            const letter = answer[i];
+            const div = document.createElement('div');
+            div.className = 'slot';
+            if (gameState[player].guessed.includes(letter)) {
+                div.innerText = letter;
+                div.classList.add('filled');
+            } else {
+                div.innerText = '';
+            }
+            container.appendChild(div);
+        }
+    }
+
+    function updateHearts(player) {
+        const lives = 3 - gameState[player].mistakes;
+        document.getElementById(`${player}-hearts`).innerText = "❤️".repeat(lives);
+    }
+
+    function initKeyboard(player) {
+        const kb = document.getElementById(`${player}-keyboard`);
+        kb.innerHTML = '';
+        const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split('');
+        letters.forEach(char => {
+            const btn = document.createElement('div');
+            btn.className = 'key';
+            btn.innerText = char;
+            btn.id = `key-${player}-${char}`;
+            btn.onclick = () => handleInput(player, char);
+            kb.appendChild(btn);
+        });
+    }
+
+    function resetKeyboard(player) {
+        const keys = document.querySelectorAll(`#${player}-keyboard .key`);
+        keys.forEach(k => {
+            k.className = 'key';
+            k.style.pointerEvents = 'auto';
+        });
+    }
+
+    // --- INPUT HANDLING ---
+    function handleInput(player, char) {
+        if (!gameState.active || gameState[player].finished) return;
+        if (gameState[player].guessed.includes(char)) return; // Already guessed
+
+        const answer = gameState[player].currentWord.a;
+        const keyBtn = document.getElementById(`key-${player}-${char}`);
+
+        if (answer.includes(char)) {
+            // Correct
+            gameState[player].guessed.push(char);
+            keyBtn.classList.add('correct');
+            keyBtn.classList.add('disabled');
+            renderWordUI(player);
+            checkWordComplete(player);
+        } else {
+            // Wrong
+            gameState[player].mistakes++;
+            keyBtn.classList.add('wrong');
+            keyBtn.classList.add('disabled');
+            updateHearts(player);
+            
+            // Visual Feedback
+            document.getElementById(`${player}-zone`).classList.add('shake');
+            setTimeout(() => document.getElementById(`${player}-zone`).classList.remove('shake'), 300);
+
+            if (gameState[player].mistakes >= 3) {
+                // Penalty & Reset Word
+                applyPenalty(player);
+            }
+        }
+    }
+
+    function checkWordComplete(player) {
+        const answer = gameState[player].currentWord.a;
+        const isComplete = answer.split('').every(c => gameState[player].guessed.includes(c));
+
+        if (isComplete) {
+            // BOOST!
+            moveCar(player, (DISTANCE_TOTAL / TOTAL_TIME_SEC) * BOOST_SEC); // +10s worth
+            document.getElementById(`${player}-msg`).innerText = "BENAR! +10 Detik";
+            document.getElementById(`${player}-msg`).style.color = "#27ae60";
+            document.getElementById(`${player}-zone`).classList.add('flash-green');
+            setTimeout(() => {
+                document.getElementById(`${player}-zone`).classList.remove('flash-green');
+                nextWord(player);
+            }, 500);
+        }
+    }
+
+    function applyPenalty(player) {
+        // SLOW DOWN / PENALTY
+        moveCar(player, -(DISTANCE_TOTAL / TOTAL_TIME_SEC) * PENALTY_SEC); // -5s worth (move back)
+        
+        document.getElementById(`${player}-msg`).innerText = "SALAH! -5 Detik";
+        document.getElementById(`${player}-msg`).style.color = "#c0392b";
+        document.getElementById(`${player}-zone`).classList.add('flash-red');
+        
+        setTimeout(() => {
+            document.getElementById(`${player}-zone`).classList.remove('flash-red');
+            nextWord(player); // Change word
+        }, 500);
+    }
+
+    // --- GAME OVER & DATA ---
+    function checkFinish() {
+        if (gameState.p1.finished || gameState.p2.finished) {
+            gameState.active = false;
+            clearInterval(gameInterval);
+            
+            let winner = "";
+            let p1Status = "Kalah";
+            let p2Status = "Kalah";
+
+            if (gameState.p1.finished && !gameState.p2.finished) {
+                winner = gameState.p1.name;
+                p1Status = "Menang";
+            } else if (gameState.p2.finished && !gameState.p1.finished) {
+                winner = gameState.p2.name;
+                p2Status = "Menang";
+            } else {
+                // Draw or very close, check logic higher progress
+                if (gameState.p1.progress > gameState.p2.progress) {
+                    winner = gameState.p1.name;
+                    p1Status = "Menang";
+                } else {
+                    winner = gameState.p2.name;
+                    p2Status = "Menang";
+                }
+            }
+
+            // Show Modal
+            document.getElementById('modal').style.display = 'flex';
+            document.getElementById('winner-text').innerText = `${winner} MENANG! 🏆`;
+            document.getElementById('game-summary').innerHTML = `
+                ${gameState.p1.name}: ${Math.floor(gameState.p1.progress)}%<br>
+                ${gameState.p2.name}: ${Math.floor(gameState.p2.progress)}%
+            `;
+
+            // Send Data
+            sendDataToSheets(gameState.p1.name, p1Status, gameState.p1.timeFinished || "DNF");
+            sendDataToSheets(gameState.p2.name, p2Status, gameState.p2.timeFinished || "DNF");
+        }
+    }
+
+    function sendDataToSheets(name, status, timeStr) {
+        if (GOOGLE_SCRIPT_URL.includes('GANTI')) {
+            console.log("Data tidak dikirim. URL Script belum disetting.");
+            return;
+        }
+
+        const data = {
+            timestamp: new Date().toISOString(),
+            nama: name,
+            sekolah: gameState.school,
+            jenis: "Tebak Sinonim",
+            level: "SMP",
+            status: status,
+            waktu: timeStr
+        };
+
+        // Menggunakan mode no-cors untuk menghindari error browser sederhana, 
+        // tapi kita tidak bisa membaca response.
+        fetch(GOOGLE_SCRIPT_URL, {
+            method: 'POST',
+            mode: 'no-cors', 
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(data)
+        }).then(() => {
+            console.log("Data dikirim untuk " + name);
+        }).catch(err => console.error("Gagal kirim data", err));
+    }
+
+</script>
+</body>
+</html>
+```
+
+### Panduan Integrasi Google Apps Script (Backend)
+
+Agar data permainan tersimpan di Spreadsheet, ikuti langkah ini:
+
+1.  Buka [Google Sheets](https://sheets.google.com) dan buat Spreadsheet baru.
+    * Berikan header di baris 1: `Timestamp`, `Nama`, `Sekolah`, `Jenis Permainan`, `Level`, `Status`, `Waktu`.
+2.  Klik **Ekstensi** > **Apps Script**.
+3.  Hapus kode yang ada, dan tempelkan kode berikut:
+
+```javascript
+function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  
+  sheet.appendRow([
+    new Date(), // Timestamp otomatis dari server
+    data.nama,
+    data.sekolah,
+    data.jenis,
+    data.level,
+    data.status,
+    data.waktu
+  ]);
+  
+  return ContentService.createTextOutput("Sukses").setMimeType(ContentService.MimeType.TEXT);
+}
